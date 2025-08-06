@@ -1,11 +1,11 @@
 
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, ExternalLink, Calendar, Building, User, FileText } from "lucide-react";
-import { searchIndianKanoonCases, fetchIndianKanoonCaseText, summarizeCase, IndianKanoonCase } from "@/utils/indianKanoonApi";
 import { useGeminiKey } from "@/hooks/useGeminiKey";
+import { Loader2, ExternalLink, Building, Calendar, FileText, Brain } from "lucide-react";
+import { getAIRecommendedCases } from "@/utils/indianKanoonApi";
 
 interface SearchCaseProps {
   searchFilters: {
@@ -20,89 +20,54 @@ interface SearchCaseProps {
   };
 }
 
-interface CaseResult extends IndianKanoonCase {}
+interface CaseResult {
+  tid: string;
+  title: string;
+  link: string;
+  aiSummary: string;
+  aiDetailedExplainer: string;
+  ratioDecidendi: string;
+  citation: string;
+  court: string;
+  date: string;
+}
 
 const SearchCase: React.FC<SearchCaseProps> = ({ searchFilters }) => {
-  const [searchResults, setSearchResults] = useState<CaseResult[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [currentPage, setCurrentPage] = useState(0);
-  const [totalFound, setTotalFound] = useState(0);
   const { toast } = useToast();
   const { data: geminiKey } = useGeminiKey();
+  
+  const [searchResults, setSearchResults] = useState<CaseResult[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [totalFound, setTotalFound] = useState(0);
+  const [currentPage, setCurrentPage] = useState(0);
 
   const handleSearch = async (pageNum = 0) => {
-    if (!searchFilters.keyword.trim() && !searchFilters.citation.trim() && !searchFilters.provision.trim()) {
-      toast({
-        title: "Missing Search Criteria",
-        description: "Please enter at least a case keyword, citation, or legal provision.",
-        variant: "destructive"
-      });
-      return;
-    }
-
     if (!geminiKey) {
       toast({
         title: "API Key Required",
-        description: "Please configure your Gemini API key to get AI summaries.",
-        variant: "destructive"
+        description: "Please set your Gemini API key to use this feature.",
+        variant: "destructive",
       });
       return;
     }
 
     setIsLoading(true);
     try {
-      console.log('Starting Indian Kanoon search with filters:', searchFilters);
-
-      const filters = {
-        query: searchFilters.keyword || searchFilters.citation || searchFilters.provision,
-        act: searchFilters.provision,
-        section: searchFilters.provision,
-        yearFrom: searchFilters.yearFrom,
-        yearTo: searchFilters.yearTo,
-        caseType: searchFilters.caseType,
-        maxResults: 10,
-      };
-
-      const kanoonResults = await searchIndianKanoonCases(filters);
-
-      if (kanoonResults.length === 0) {
-        setSearchResults([]);
-        toast({
-          title: "No Results",
-          description: "No cases found on Indian Kanoon for the given query.",
-          variant: "destructive"
-        });
-        return;
-      }
-
-      // Rotate results on every refresh by shuffling
-      const shuffled = kanoonResults.sort(() => 0.5 - Math.random()).slice(0, 5);
-
-      // Fetch full text and summarise
-      const enriched: CaseResult[] = [];
-      for (const caseItem of shuffled) {
-        try {
-          const fullText = await fetchIndianKanoonCaseText(caseItem.tid);
-          const { summary, ratioDecidendi, keywords } = await summarizeCase(fullText, geminiKey, caseItem.title);
-          enriched.push({ ...caseItem, aiSummary: summary, ratioDecidendi, keywords });
-        } catch (e) {
-          console.error('Error enriching case', caseItem.tid, e);
-          enriched.push({ ...caseItem });
-        }
-      }
-
-      setSearchResults(enriched);
-      setTotalFound(enriched.length);
-      setCurrentPage(0);
-
+      console.log('Starting AI-recommended case search...');
+      
+      const response = await getAIRecommendedCases(searchFilters, geminiKey);
+      
+      setSearchResults(response.results);
+      setTotalFound(response.totalFound);
+      setCurrentPage(pageNum);
+      
       toast({
-        title: "Search Completed",
-        description: `Fetched ${enriched.length} cases and generated AI summaries.`
+        title: "Search Complete",
+        description: `Found ${response.totalFound} AI-recommended cases with detailed analysis.`,
       });
+      
     } catch (error) {
       console.error('Search error:', error);
-      setSearchResults([]);
-      setTotalFound(0);
       
       let errorMessage = "An error occurred while searching. Please try again.";
       if (error instanceof Error) {
@@ -123,24 +88,6 @@ const SearchCase: React.FC<SearchCaseProps> = ({ searchFilters }) => {
     }
   };
 
-  const handleNextPage = () => {
-    if (searchResults.length === 10) { // Assuming 10 results per page
-      handleSearch(currentPage + 1);
-    }
-  };
-
-  const handlePrevPage = () => {
-    if (currentPage > 0) {
-      handleSearch(currentPage - 1);
-    }
-  };
-
-  const formatDocSize = (size: number) => {
-    if (size < 1024) return `${size} B`;
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
   const openCase = (tid: string) => {
     const url = `https://indiankanoon.org/doc/${tid}/`;
     window.open(url, '_blank');
@@ -157,16 +104,19 @@ const SearchCase: React.FC<SearchCaseProps> = ({ searchFilters }) => {
           {isLoading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Searching Cases...
+              Generating AI Recommendations...
             </>
           ) : (
-            'Search Indian Kanoon Database'
+            <>
+              <Brain className="w-4 h-4 mr-2" />
+              Get AI-Recommended Cases
+            </>
           )}
         </Button>
         
         {totalFound > 0 && (
           <div className="text-sm text-gray-600">
-            Found {totalFound} cases • Page {currentPage + 1}
+            Found {totalFound} AI-recommended cases
           </div>
         )}
       </div>
@@ -188,48 +138,57 @@ const SearchCase: React.FC<SearchCaseProps> = ({ searchFilters }) => {
                       className="ml-4 flex-shrink-0"
                     >
                       <ExternalLink className="w-4 h-4 mr-1" />
-                      View
+                      View Full Case
                     </Button>
                   </div>
                   
-                  <div className="text-sm text-gray-700 mb-3 leading-relaxed">
-                    {result.headline}
-                  </div>
+                  {result.court && (
+                    <div className="text-sm text-gray-600 mb-2">
+                      <Building className="w-3 h-3 inline mr-1" />
+                      {result.court}
+                    </div>
+                  )}
                   
-                  <div className="flex flex-wrap gap-4 text-xs text-gray-500">
-                    <div className="flex items-center gap-1">
-                      <Building className="w-3 h-3" />
-                      {result.docsource}
+                  {result.date && (
+                    <div className="text-sm text-gray-600 mb-2">
+                      <Calendar className="w-3 h-3 inline mr-1" />
+                      {result.date}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <FileText className="w-3 h-3" />
-                      {formatDocSize(result.docsize)}
+                  )}
+                  
+                  {result.citation && (
+                    <div className="text-sm text-gray-600 mb-3">
+                      <FileText className="w-3 h-3 inline mr-1" />
+                      {result.citation}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-blue-600 font-mono">ID: {result.tid}</span>
+                  )}
+                  
+                  {result.aiSummary && (
+                    <div className="prose max-w-none text-sm mb-3">
+                      <h4 className="font-semibold mb-1 flex items-center">
+                        <Brain className="w-4 h-4 mr-1" />
+                        AI Summary
+                      </h4>
+                      <p className="whitespace-pre-wrap">{result.aiSummary}</p>
                     </div>
-                  </div>
+                  )}
+                  
+                  {result.ratioDecidendi && (
+                    <div className="prose max-w-none text-sm mb-3">
+                      <h4 className="font-semibold mb-1">Ratio Decidendi</h4>
+                      <p className="whitespace-pre-wrap">{result.ratioDecidendi}</p>
+                    </div>
+                  )}
+                  
+                  {result.aiDetailedExplainer && (
+                    <div className="prose max-w-none text-sm">
+                      <h4 className="font-semibold mb-1">Detailed Analysis</h4>
+                      <p className="whitespace-pre-wrap">{result.aiDetailedExplainer}</p>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}
-          </div>
-
-          {/* Pagination */}
-          <div className="flex justify-center gap-2 pt-4">
-            <Button
-              variant="outline"
-              onClick={handlePrevPage}
-              disabled={currentPage === 0 || isLoading}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              onClick={handleNextPage}
-              disabled={searchResults.length < 10 || isLoading}
-            >
-              Next
-            </Button>
           </div>
         </div>
       )}
