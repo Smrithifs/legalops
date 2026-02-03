@@ -6,7 +6,6 @@ import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Search, Filter, ChevronDown, ChevronUp, Database } from "lucide-react";
 import { useGeminiKey } from "@/hooks/useGeminiKey";
-import DocumentUploader from "@/components/legal/DocumentUploader";
 import SearchCase from "@/components/SearchCase";
 
 const jurisdictions = [
@@ -69,13 +68,15 @@ const CaseLawFinder = () => {
   // Form states
   const [caseKeyword, setCaseKeyword] = useState("");
   const [citation, setCitation] = useState("");
+  const [act, setAct] = useState("");
+  const [section, setSection] = useState("");
   const [jurisdiction, setJurisdiction] = useState("");
   const [caseType, setCaseType] = useState("");
   const [yearFrom, setYearFrom] = useState("");
   const [yearTo, setYearTo] = useState("");
   const [judge, setJudge] = useState("");
   const [provision, setProvision] = useState("");
-  const [documentText, setDocumentText] = useState("");
+  const [documentType, setDocumentType] = useState("judgment");
   
   // UI states
   const [showFilters, setShowFilters] = useState(false);
@@ -83,12 +84,15 @@ const CaseLawFinder = () => {
   const searchFilters = {
     keyword: caseKeyword,
     citation,
+    act,
+    section,
     jurisdiction,
     yearFrom,
     yearTo,
     judge,
     provision,
-    caseType
+    caseType,
+    documentType,
   };
 
   return (
@@ -96,7 +100,7 @@ const CaseLawFinder = () => {
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="text-center">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Case Law Finder</h1>
-          <p className="text-gray-600">Get AI-recommended cases from Indian Kanoon with detailed analysis and summaries</p>
+          <p className="text-gray-600">Search judgments and summarize key points directly from Indian Kanoon</p>
         </div>
 
         <Card>
@@ -132,6 +136,31 @@ const CaseLawFinder = () => {
               </div>
             </div>
 
+            {/* Act & Section Search */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Act Name</label>
+                <input
+                  type="text"
+                  value={act}
+                  onChange={(e) => setAct(e.target.value)}
+                  placeholder="e.g., Indian Penal Code"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">Section Number</label>
+                <input
+                  type="text"
+                  value={section}
+                  onChange={(e) => setSection(e.target.value)}
+                  placeholder="e.g., 420"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+
             {/* Advanced Filters Toggle */}
             <div className="flex items-center justify-between">
               <Button
@@ -148,6 +177,21 @@ const CaseLawFinder = () => {
             {/* Advanced Filters */}
             {showFilters && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-lg">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Document Type</label>
+                  <Select value={documentType} onValueChange={setDocumentType}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="All Documents" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">All Documents</SelectItem>
+                      <SelectItem value="judgment">Judgments</SelectItem>
+                      <SelectItem value="law">Laws (Acts)</SelectItem>
+                      <SelectItem value="tribunal">Tribunals</SelectItem>
+                      <SelectItem value="highcourts">Highcourts & Supreme Court</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div>
                   <label className="block text-sm font-medium mb-2">Jurisdiction</label>
                   <Select value={jurisdiction} onValueChange={setJurisdiction}>
@@ -228,15 +272,7 @@ const CaseLawFinder = () => {
               </div>
             )}
 
-            <div>
-              <label className="block text-sm font-medium mb-2">Upload PDF Document (Optional)</label>
-              <DocumentUploader onDocumentProcessed={setDocumentText} onClose={() => setDocumentText("")} />
-              {documentText && (
-                <div className="mt-2 p-3 bg-gray-50 rounded-md">
-                  <p className="text-sm text-gray-600">Document uploaded successfully. Content will be used to enhance case law analysis.</p>
-                </div>
-              )}
-            </div>
+            {/* PDF upload removed per requirement; focusing on search and summarization */}
 
             {/* Database Search */}
             <div className="mt-4">

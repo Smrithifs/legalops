@@ -39,31 +39,10 @@ const allTools = [
     category: "Research"
   },
   {
-    title: "Section Explainer",
-    description: "Get detailed explanations of legal sections",
-    icon: BookOpen,
-    route: "/section-explainer",
-    category: "Learning"
-  },
-  {
-    title: "Bare Act Navigator",
-    description: "Navigate through legal acts efficiently",
-    icon: Navigation,
-    route: "/bare-act-navigator",
-    category: "Learning"
-  },
-  {
     title: "Legal Draft Templates",
     description: "Generate professional legal document templates",
     icon: PenTool,
     route: "/legal-draft-templates",
-    category: "Drafting"
-  },
-  {
-    title: "Notebook (Voice, Images, Notes)",
-    description: "Record voice, edit notes, upload images, schedule meetings",
-    icon: Mic,
-    route: "/notebook",
     category: "Drafting"
   },
   {

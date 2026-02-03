@@ -1,5 +1,7 @@
 import { callGeminiAPI } from "./geminiApi";
 
+const IK_PROXY_PREFIX = import.meta.env.VITE_IK_PROXY_PREFIX || "/proxy/ik";
+
 export interface SearchFilters {
   query?: string;
   keyword?: string;
@@ -12,6 +14,7 @@ export interface SearchFilters {
   yearFrom?: string;
   yearTo?: string;
   caseType?: string;
+  documentType?: string; // '', 'judgment', 'law', 'tribunal', 'highcourts'
   maxResults?: number;
 }
 
@@ -38,6 +41,7 @@ export interface SearchResponse {
 export interface CaseResponse {
   tid: string;
   text: string;
+  title?: string;
   citation?: string;
   court?: string;
   date?: string;
@@ -49,17 +53,31 @@ export interface CaseResponse {
 async function scrapeIndianKanoonCases(filters: SearchFilters): Promise<SearchResponse> {
   try {
     // Build search query
+    const targetType = filters.documentType ? filters.documentType : 'judgment';
     let query = "";
     if (filters.query) query += filters.query + " ";
+    if (filters.keyword) query += `${filters.keyword} `;
+    if (filters.citation) query += `${filters.citation} `;
     if (filters.act) query += `${filters.act} `;
-    if (filters.section) query += `section:${filters.section} `;
+    if (filters.section) {
+      if (targetType === 'law') {
+        query += `section:${filters.section} `;
+      } else {
+        // For judgments, search the numeric term directly to match mentions in case text
+        query += `"${filters.section}" `;
+      }
+    }
+    if (filters.provision) query += `${filters.provision} `;
+    if (filters.judge) query += `${filters.judge} `;
+    if (filters.jurisdiction) query += `${filters.jurisdiction} `;
     if (filters.yearFrom) query += `fromdate:${filters.yearFrom}-01-01 `;
     if (filters.yearTo) query += `todate:${filters.yearTo}-12-31 `;
     if (filters.caseType) query += `${filters.caseType} `;
     query = query.trim();
 
     // Scrape from Indian Kanoon website
-    const searchUrl = `https://indiankanoon.org/search/?formInput=${encodeURIComponent(query)}&pagenum=0&num=${filters.maxResults || 10}`;
+    const typeParam = targetType;
+    const searchUrl = `${IK_PROXY_PREFIX}/search/?formInput=${encodeURIComponent(query)}&pagenum=0&num=${filters.maxResults || 10}&type=${encodeURIComponent(typeParam)}`;
     console.log('Scraping Indian Kanoon:', searchUrl);
     
     const response = await fetch(searchUrl, {
@@ -75,8 +93,9 @@ async function scrapeIndianKanoonCases(filters: SearchFilters): Promise<SearchRe
     const html = await response.text();
     
     // Parse results from HTML - look for case links
-    const regex = /<a href="\/doc\/([0-9]+)\/">([\s\S]*?)<\/a>/g;
-    const results: IndianKanoonCase[] = [];
+    // Match anchors with any attributes and either relative or absolute doc URLs
+    const regex = /<a[^>]*href=['"](?:https:\/\/indiankanoon\.org)?\/doc\/([0-9]+)\/(?:[^'"}]*)['"][^>]*>([\s\S]*?)<\/a>/g;
+    let rawResults: IndianKanoonCase[] = [];
     let match: RegExpExecArray | null;
     
     while ((match = regex.exec(html)) !== null) {
@@ -85,14 +104,76 @@ async function scrapeIndianKanoonCases(filters: SearchFilters): Promise<SearchRe
       const title = rawTitle.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
       const link = `https://indiankanoon.org/doc/${tid}/`;
       
-      // Only add if it's a real case (not just sections)
-      if (title && !title.includes("Section") && title.length > 10) {
-        results.push({ tid, title, link });
-        if (results.length >= (filters.maxResults || 10)) break;
+      if (title && title.length > 5) {
+        rawResults.push({ tid, title, link });
+        if (rawResults.length >= (filters.maxResults || 10)) break;
       }
     }
 
-    console.log(`Found ${results.length} real cases`);
+    // Apply client-side document type heuristics (stricter classification)
+    const filterByDocType = (title: string): boolean => {
+      const t = (filters.documentType || '').toLowerCase();
+      const s = title.trim();
+      const lower = s.toLowerCase();
+
+      const hasVs = /(\svs\s|\sv\.\s|\bversus\b)/i.test(s);
+      const hasDecisionDate = / on \d{1,2} \w+, \d{4}\b/.test(s);
+      const looksLaw = /^(section|article)\s+\d+/i.test(lower)
+        || /\b(entire act|bare act)\b/i.test(s)
+        || /\b(act|code|rules|regulation|ordinance|ipc|penal code|evidence act)\b/i.test(s)
+        || / in the .* (act|code|rules|regulation)/i.test(s);
+
+      if (!t || t === 'all') return true;
+
+      if (t === 'judgment') {
+        // Strong signals should override law markers
+        if (hasVs) return true;
+        if (hasDecisionDate) return true;
+        if (looksLaw) return false;
+        // Exclude residual law-like titles
+        if (/(section|article|act|code|rules|regulation)/i.test(s)) return false;
+        // Heuristic: longer proper-case titles are more likely judgments
+        if (s.split(/\s+/).length >= 3) return true;
+        return false;
+      }
+
+      if (t === 'law') {
+        // Prefer exact section match when provided
+        if (filters.section) {
+          const sec = String(filters.section).trim();
+          if (new RegExp(`(^|\\b)Section\\s*${sec}\\b`, 'i').test(s)) return true;
+        }
+        return looksLaw;
+      }
+
+      if (t === 'tribunal') {
+        return /\b(tribunal|board|commission)\b/i.test(lower);
+      }
+      if (t === 'highcourts') {
+        return /\b(high court|supreme court)\b/i.test(lower);
+      }
+      return true;
+    };
+
+    // If a specific section is provided and searching laws, prefer that section
+    if ((filters.section && filters.documentType === 'law')) {
+      rawResults = rawResults.filter(r => r.title.toLowerCase().includes(`section ${filters.section}`.toLowerCase()));
+    }
+
+    let results = rawResults.filter(r => filterByDocType(r.title));
+
+    // Safety fallback: if judgment filter produced zero items, relax to non-law starters
+    if (results.length === 0 && (filters.documentType || 'judgment') === 'judgment') {
+      const relaxed = (title: string) => {
+        const s = title.trim();
+        if (/^(section|article)\s+\d+/i.test(s)) return false;
+        if (/\b(entire act|bare act)\b/i.test(s)) return false;
+        return true;
+      };
+      results = rawResults.filter(r => relaxed(r.title));
+    }
+
+    console.log(`Found ${results.length} filtered cases`);
 
     return {
       query,
@@ -111,7 +192,7 @@ async function scrapeIndianKanoonCases(filters: SearchFilters): Promise<SearchRe
 // Scrape individual case text from Indian Kanoon
 async function scrapeCaseText(tid: string): Promise<CaseResponse> {
   try {
-    const url = `https://indiankanoon.org/doc/${tid}/`;
+    const url = `${IK_PROXY_PREFIX}/doc/${tid}/`;
     console.log('Scraping case from:', url);
     
     const response = await fetch(url, {
@@ -126,9 +207,18 @@ async function scrapeCaseText(tid: string): Promise<CaseResponse> {
     
     const html = await response.text();
     
+    // Extract page title (case heading)
+    let pageTitle = "";
+    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (titleMatch) {
+      pageTitle = titleMatch[1].trim();
+      // Clean common suffixes
+      pageTitle = pageTitle.replace(/\s*-\s*Indian Kanoon\s*$/i, "").trim();
+    }
+
     // Extract the main judgement text
     let text = "";
-    const preMatch = html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
+      const preMatch = html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
     if (preMatch) {
       text = preMatch[1];
     } else {
@@ -161,6 +251,7 @@ async function scrapeCaseText(tid: string): Promise<CaseResponse> {
     return {
       tid,
       text,
+      title: pageTitle,
       citation,
       court,
       date,

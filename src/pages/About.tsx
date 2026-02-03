@@ -11,8 +11,6 @@ import {
 const lawyerTools = [
   { name: "Contract Generator", icon: <FileEdit className="w-7 h-7 text-blue-600" /> },
   { name: "Case Law Finder", icon: <Search className="w-7 h-7 text-green-600" /> },
-  { name: "Section Explainer", icon: <Landmark className="w-7 h-7 text-gray-600" /> },
-  { name: "Bare Act Navigator", icon: <BookOpen className="w-7 h-7 text-amber-700" /> },
   { name: "Legal Draft Templates", icon: <Layers className="w-7 h-7 text-purple-600" /> },
 
   { name: "Multi-Language Support", icon: <Languages className="w-7 h-7 text-blue-700" /> },
@@ -23,7 +21,6 @@ const lawyerTools = [
 ];
 
 const studentTools = [
-  { name: "Notes Taker", icon: <FileEdit className="w-7 h-7 text-purple-600" /> },
   { name: "Legal Q&A (NyayaBot)", icon: <Gavel className="w-7 h-7 text-yellow-700" /> }
 ];
 

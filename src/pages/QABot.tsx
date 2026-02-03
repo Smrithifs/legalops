@@ -5,7 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { useGeminiKey } from "@/hooks/useGeminiKey";
@@ -14,8 +14,8 @@ import { callGeminiAPI } from "@/utils/geminiApi";
 const QABot = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { data: geminiKey } = useGeminiKey();
-  const [messages, setMessages] = useState<{ role: "user" | "assistant"; content: string; }[]>([]);
+  const { data: geminiKey, isLoading: isKeyLoading, error: keyError } = useGeminiKey();
+  const [messages, setMessages] = useState<{ role: "user" | "assistant" | "system"; content: string; }[]>([]);
   const [inputMessage, setInputMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -42,7 +42,7 @@ const QABot = () => {
     if (!geminiKey) {
       toast({
         title: "API Key Required",
-        description: "Please set your Gemini API key to use this feature.",
+        description: keyError || "Please set your Gemini API key in the environment variables.",
         variant: "destructive",
       });
       return;
@@ -56,11 +56,14 @@ const QABot = () => {
     try {
       console.log('Processing Legal Q&A for:', userMessage);
       
-      const systemInstruction = "You are an expert Indian legal assistant. Provide comprehensive legal answers for Indian law, including relevant sections, case law, and practical guidance where applicable.";
-      
-      const prompt = `${systemInstruction}
+      const systemInstruction = `You are NyayaBot, an AI legal assistant specializing in Indian law. 
+      Provide accurate, detailed, and helpful legal information while making it clear you are an AI assistant. 
+      If you don't know something, say so rather than making up information. 
+      Always cite relevant Indian laws, sections, and landmark judgments when possible.
+      Format your response in clear, well-structured markdown with appropriate headings, lists, and emphasis.
+      Keep responses professional yet approachable.`;
 
-**User Question:** ${userMessage}
+      const prompt = `**User Question:** ${userMessage}
 
 Please provide a comprehensive legal answer for Indian law, including relevant sections, case law, and practical guidance where applicable.
 
@@ -68,22 +71,19 @@ Format your response as:
 1. 📜 **Legal Answer**
 2. ✨ **Simplified Explanation**`;
 
-      const result = await callGeminiAPI(prompt, geminiKey);
-      // Clean result: remove asterisks and add the mandatory greeting
-      const cleaned = result.replace(/\*/g, "");
-      const finalResponse = `Welcome to LegalOps, ask any question my lord!\n\n${cleaned}`;
-
-      setMessages(prev => [...prev, { role: "assistant", content: finalResponse }]);
+      const response = await callGeminiAPI(prompt, geminiKey, systemInstruction);
       
-      toast({
-        title: "Response Generated",
-        description: "Legal response generated using AI analysis"
-      });
+      // Clean up the response and add a greeting
+      const cleanedResponse = response.replace(/\*\*/g, '');
+      const finalResponse = `Welcome to LegalOps, your AI legal assistant!\n\n${cleanedResponse}`;
+      
+      setMessages(prev => [...prev, { role: "assistant", content: finalResponse }]);
     } catch (error) {
       console.error('Error generating response:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       toast({
         title: "Error",
-        description: "Failed to generate response. Please try again.",
+        description: `Failed to generate response: ${errorMessage}`,
         variant: "destructive"
       });
     } finally {
@@ -174,9 +174,19 @@ Format your response as:
               />
               <Button 
                 onClick={handleSendMessage} 
-                disabled={isLoading}
+                disabled={isLoading || isKeyLoading}
                 className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-6"
               >
+                {isLoading || isKeyLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Thinking...
+                  </>
+                ) : (
+                  <>
+                    <Send className="mr-2 h-4 w-4" /> Send
+                  </>
+                )}
                 Send
                 <Send className="ml-2 h-4 w-4" />
               </Button>

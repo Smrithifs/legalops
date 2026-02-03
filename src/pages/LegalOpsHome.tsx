@@ -38,20 +38,6 @@ const lawyerFeatures = [
     useChat: false
   },
   {
-    title: "Section Explainer",
-    description: "Get detailed explanations of legal sections",
-    icon: BookOpen,
-    route: "/section-explainer",
-    useChat: true
-  },
-  {
-    title: "Bare Act Navigator",
-    description: "Navigate through legal acts efficiently",
-    icon: Navigation,
-    route: "/bare-act-navigator",
-    useChat: true
-  },
-  {
     title: "Legal Draft Templates",
     description: "Generate professional legal document templates",
     icon: PenTool,

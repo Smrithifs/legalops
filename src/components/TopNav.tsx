@@ -61,18 +61,6 @@ const features: { title: string; href: string; description: string; icon: React.
     icon: <CheckCircle className="w-5 h-5" />,
   },
   {
-    title: "Bare Act Navigator",
-    href: "/bare-act-navigator",
-    description: "Browse sections and chapters of Indian laws",
-    icon: <Navigation className="w-5 h-5" />,
-  },
-  {
-    title: "Section Explainer",
-    href: "/section-explainer",
-    description: "Understand individual legal provisions",
-    icon: <BookOpen className="w-5 h-5" />,
-  },
-  {
     title: "Multi-Language Support",
     href: "/multi-language-support",
     description: "Translate legal documents",

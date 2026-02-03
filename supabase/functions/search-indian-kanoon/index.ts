@@ -1,3 +1,9 @@
+// @ts-nocheck
+// This Supabase Edge Function runs in Deno. URL-based imports (e.g.,
+// "https://deno.land/std...") are valid in Deno but not in Node/Vite TS
+// type checking within the app workspace. Disabling TS checks here prevents
+// IDE diagnostics from flagging the Deno-specific import while keeping the
+// function code unchanged for deployment.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 
@@ -176,7 +182,8 @@ serve(async (req: Request) => {
       }
       
       const html = await res.text();
-      const regex = /<a href="\/doc\/([0-9]+)\/">([\s\S]*?)<\/a>/g;
+      // Be flexible: allow attributes and absolute URLs
+      const regex = /<a[^>]*href=['"](?:https:\/\/indiankanoon\.org)?\/doc\/([0-9]+)\/(?:[^'"}]*)['"][^>]*>([\s\S]*?)<\/a>/g;
       const results: any[] = [];
       let match: RegExpExecArray | null;
       
@@ -185,7 +192,9 @@ serve(async (req: Request) => {
         const rawTitle = match[2];
         const title = rawTitle.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
         const link = `https://indiankanoon.org/doc/${tid}/`;
-        results.push({ tid, title, link });
+        if (title && title.length > 5) {
+          results.push({ tid, title, link });
+        }
         if (results.length >= maxResults) break;
       }
 
